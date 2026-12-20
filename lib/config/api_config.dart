@@ -7,6 +7,7 @@ class ApiConfig {
 
   static const Duration connectTimeout = Duration(seconds: 10);
   static const Duration receiveTimeout = Duration(seconds: 10);
+  static const Duration sendTimeout = Duration(seconds: 15);
 
   static const String tokenKey = 'jwt_token';
   static const String userKey = 'user_json';

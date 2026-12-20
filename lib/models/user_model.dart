@@ -12,6 +12,7 @@ class UserModel {
   final String npm;
   final String email;
 
+  // Mengubah JSON dari backend menjadi UserModel.
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
       id: _asInt(json['id']),
@@ -21,15 +22,22 @@ class UserModel {
     );
   }
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'name': name,
-        'npm': npm,
-        'email': email,
-      };
+  // Mengubah UserModel menjadi JSON untuk penyimpanan lokal.
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'name': name,
+      'npm': npm,
+      'email': email,
+    };
+  }
 
+  // Mengantisipasi ID yang dikirim sebagai int atau String.
   static int _asInt(Object? value) {
     if (value is int) return value;
+
+    if (value is num) return value.toInt();
+
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 }

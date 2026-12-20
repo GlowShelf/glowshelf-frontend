@@ -1,6 +1,5 @@
 // Anggota 1 - Dio client, interceptor Bearer token, dan pemetaan error API.
 import 'package:dio/dio.dart';
-
 import 'api_config.dart';
 
 /// Error terstandardisasi yang dilempar service ke provider/UI.
@@ -28,17 +27,25 @@ class DioClient {
         baseUrl: ApiConfig.baseUrl,
         connectTimeout: ApiConfig.connectTimeout,
         receiveTimeout: ApiConfig.receiveTimeout,
-        headers: const <String, dynamic>{'Content-Type': 'application/json'},
+        sendTimeout: ApiConfig.sendTimeout,
+        headers: const <String, dynamic>{
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
       ),
     );
 
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          final token = _token;
+          final String? token = _token;
+
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
+          } else {
+            options.headers.remove('Authorization');
           }
+
           handler.next(options);
         },
         onError: (error, handler) {
@@ -49,13 +56,19 @@ class DioClient {
   }
 
   late final Dio dio;
+
   String? _token;
 
-  void setToken(String? token) => _token = token;
+  // Mengatur JWT untuk seluruh request berikutnya.
+  void setToken(String? token) {
+    _token = token;
+  }
 
+  // Mengubah error Dio menjadi error yang mudah ditampilkan.
   DioException _mapError(DioException error) {
     final response = error.response;
     final rawData = response?.data;
+
     final body = rawData is Map
         ? Map<String, dynamic>.from(rawData)
         : <String, dynamic>{};
@@ -66,10 +79,13 @@ class DioClient {
     if (response != null) {
       message = body['message']?.toString() ??
           'Request gagal (${response.statusCode})';
+
       final rawErrors = body['errors'];
+
       if (rawErrors is List) {
         details = rawErrors.map((item) => item.toString()).toList();
       }
+
       if (response.statusCode == 401) {
         message = body['message']?.toString() ??
             'Sesi berakhir. Silakan login ulang.';
@@ -90,10 +106,13 @@ class DioClient {
       );
     }
 
-    final bool isTimeout = error.type == DioExceptionType.connectionTimeout ||
+    final bool isTimeout =
+        error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout;
-    final bool isConnection = error.type == DioExceptionType.connectionError;
+
+    final bool isConnection =
+        error.type == DioExceptionType.connectionError;
 
     if (isTimeout || isConnection) {
       return DioException(
