@@ -13,19 +13,14 @@ class _Member {
 }
 const List<_Member> _members = <_Member>[
   _Member(
-    name: 'Anggota 1',
-    npm: '-',
+    name: 'Zahra Ramanayshilla Sopian',
+    npm: '714240003',
     photo: 'assets/images/members/anggota-1.jpg',
   ),
   _Member(
-    name: 'Anggota 2',
-    npm: '-',
+    name: 'Alifya Azzahra',
+    npm: '714240011',
     photo: 'assets/images/members/anggota-2.jpg',
-  ),
-  _Member(
-    name: 'Anggota 3',
-    npm: '-',
-    photo: 'assets/images/members/anggota-3.jpg',
   ),
 ];
 

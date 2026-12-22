@@ -27,10 +27,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   DateTime? _expiryDate;
   ProductModel? _existing;
   bool _saving = false;
+  bool _initialized = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+
     final Object? args = ModalRoute.of(context)?.settings.arguments;
     if (args is! ProductModel) return;
 

@@ -84,11 +84,18 @@ class ProductProvider extends ChangeNotifier {
   }
 
   Future<void> loadStats() async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+
     try {
       _stats = await _service.fetchStats();
     } on ApiException catch (error) {
       _error = error.message;
+    } catch (_) {
+      _error = 'Gagal memuat ringkasan';
     } finally {
+      _loading = false;
       notifyListeners();
     }
   }
