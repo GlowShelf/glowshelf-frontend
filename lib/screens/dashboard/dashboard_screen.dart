@@ -23,6 +23,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  Future<void> _refresh() {
+    return context.read<ProductProvider>().loadStats(silent: true);
+  }
+
+  Future<void> _openRoute(String route) async {
+    await Navigator.of(context).pushNamed(route);
+    if (!mounted) return;
+    await context.read<ProductProvider>().loadStats(silent: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -40,12 +50,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.of(context).pushNamed('/product-form'),
+        onPressed: () => _openRoute('/product-form'),
         child: const Icon(Icons.add),
       ),
       body: Consumer<ProductProvider>(
         builder: (context, product, _) {
-          if (product.loading &&
+          if (product.statsLoading &&
               product.stats.values.every((value) => value == 0)) {
             return const LoadingState(message: 'Memuat ringkasan...');
           }
@@ -57,55 +67,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
 
           final Map<String, int> stats = product.stats;
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: <Widget>[
-              Text(
-                'Ringkasan Produk',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                children: <Widget>[
-                  _StatCard(
-                    label: 'Total Produk',
-                    value: stats['total'] ?? 0,
-                    color: Theme.of(context).colorScheme.primary,
-                    icon: Icons.inventory_2_outlined,
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: <Widget>[
+                Text(
+                  'Ringkasan Produk',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  children: <Widget>[
+                    _StatCard(
+                      label: 'Total Produk',
+                      value: stats['total'] ?? 0,
+                      color: Theme.of(context).colorScheme.primary,
+                      icon: Icons.inventory_2_outlined,
+                    ),
+                    _StatCard(
+                      label: 'Aman',
+                      value: stats['safe'] ?? 0,
+                      color: Colors.green,
+                      icon: Icons.check_circle_outline,
+                    ),
+                    _StatCard(
+                      label: 'Segera Expired',
+                      value: stats['soon'] ?? 0,
+                      color: Colors.orange,
+                      icon: Icons.warning_amber_outlined,
+                    ),
+                    _StatCard(
+                      label: 'Expired',
+                      value: stats['expired'] ?? 0,
+                      color: Colors.red,
+                      icon: Icons.error_outline,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.list_alt),
+                    title: const Text('Lihat semua produk'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _openRoute('/products'),
                   ),
-                  _StatCard(
-                    label: 'Aman',
-                    value: stats['safe'] ?? 0,
-                    color: Colors.green,
-                    icon: Icons.check_circle_outline,
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.schedule_outlined),
+                    title: const Text('Rutinitas Pagi & Malam'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _openRoute('/routines'),
                   ),
-                  _StatCard(
-                    label: 'Segera Expired',
-                    value: stats['soon'] ?? 0,
-                    color: Colors.orange,
-                    icon: Icons.warning_amber_outlined,
-                  ),
-                  _StatCard(
-                    label: 'Expired',
-                    value: stats['expired'] ?? 0,
-                    color: Colors.red,
-                    icon: Icons.error_outline,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              ListTile(
-                leading: const Icon(Icons.list_alt),
-                title: const Text('Lihat semua produk'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed('/products'),
-              ),
-            ],
+                ),
+              ],
+            ),
           );
         },
       ),

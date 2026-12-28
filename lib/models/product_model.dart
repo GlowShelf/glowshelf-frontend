@@ -1,4 +1,6 @@
 // Anggota 2 - model entitas skincare_products.
+import '../config/api_config.dart';
+
 class ProductModel {
   const ProductModel({
     required this.id,
@@ -10,6 +12,7 @@ class ProductModel {
     required this.expiryDate,
     required this.usageStatus,
     this.notes,
+    this.imageUrl,
     this.createdAt,
     this.updatedAt,
   });
@@ -23,10 +26,26 @@ class ProductModel {
   final DateTime expiryDate;
   final String usageStatus;
   final String? notes;
+  final String? imageUrl;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Meresolve URL lengkap gambar produk.
+  /// Jika `imageUrl` diawali `/uploads`, digabung dengan base host server tanpa `/api`.
+  String? get resolvedImageUrl {
+    final String? raw = imageUrl?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    if (raw.startsWith('/uploads') || raw.startsWith('/')) {
+      return '${ApiConfig.baseHost}$raw';
+    }
+    return '${ApiConfig.baseHost}/$raw';
+  }
+
   factory ProductModel.fromJson(Map<String, dynamic> json) {
+    final String? rawImage = json['image_url']?.toString().trim();
     return ProductModel(
       id: _asInt(json['id']),
       userId: _asInt(json['user_id']),
@@ -37,6 +56,7 @@ class ProductModel {
       expiryDate: _asDate(json['expiry_date']) ?? DateTime.now(),
       usageStatus: json['usage_status']?.toString() ?? 'unopened',
       notes: json['notes']?.toString(),
+      imageUrl: (rawImage == null || rawImage.isEmpty) ? null : rawImage,
       createdAt: _asDate(json['created_at']),
       updatedAt: _asDate(json['updated_at']),
     );
@@ -52,6 +72,7 @@ class ProductModel {
         'expiry_date': _dateOnly(expiryDate),
         'usage_status': usageStatus,
         'notes': notes,
+        'image_url': imageUrl,
         'created_at': createdAt?.toIso8601String(),
         'updated_at': updatedAt?.toIso8601String(),
       };

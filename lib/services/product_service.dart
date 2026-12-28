@@ -1,5 +1,8 @@
 // Anggota 2 - CRUD produk & statistik dashboard melalui REST API.
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../config/dio_client.dart';
 import '../models/product_model.dart';
@@ -37,11 +40,22 @@ class ProductService {
     }
   }
 
-  Future<ProductModel> createProduct(Map<String, dynamic> payload) async {
+  Future<ProductModel> createProduct(
+    Map<String, dynamic> payload, {
+    XFile? imageFile,
+  }) async {
     try {
+      final Object requestData = imageFile != null
+          ? await _buildMultipartData(payload, imageFile)
+          : payload;
+      final Options? options = imageFile != null
+          ? Options(contentType: Headers.multipartFormDataContentType)
+          : null;
+
       final response = await _client.dio.post<dynamic>(
         '/products',
-        data: payload,
+        data: requestData,
+        options: options,
       );
       final Map<String, dynamic> body = _asMap(response.data);
       return ProductModel.fromJson(_asMap(_asMap(body['data'])['product']));
@@ -52,12 +66,21 @@ class ProductService {
 
   Future<ProductModel> updateProduct(
     int id,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    XFile? imageFile,
+  }) async {
     try {
+      final Object requestData = imageFile != null
+          ? await _buildMultipartData(payload, imageFile)
+          : payload;
+      final Options? options = imageFile != null
+          ? Options(contentType: Headers.multipartFormDataContentType)
+          : null;
+
       final response = await _client.dio.put<dynamic>(
         '/products/$id',
-        data: payload,
+        data: requestData,
+        options: options,
       );
       final Map<String, dynamic> body = _asMap(response.data);
       return ProductModel.fromJson(_asMap(_asMap(body['data'])['product']));
@@ -88,6 +111,37 @@ class ProductService {
     } on DioException catch (error) {
       throw _unwrap(error);
     }
+  }
+
+  static Future<FormData> _buildMultipartData(
+    Map<String, dynamic> payload,
+    XFile imageFile,
+  ) async {
+    final Map<String, dynamic> formMap = <String, dynamic>{};
+    payload.forEach((key, value) {
+      formMap[key] = value == null ? '' : value.toString();
+    });
+
+    final Uint8List bytes = await imageFile.readAsBytes();
+    final String fileName = imageFile.name.isNotEmpty
+        ? imageFile.name
+        : 'product_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+    formMap['image'] = MultipartFile.fromBytes(
+      bytes,
+      filename: fileName,
+      contentType: _inferMediaType(fileName),
+    );
+
+    return FormData.fromMap(formMap);
+  }
+
+  static DioMediaType _inferMediaType(String fileName) {
+    final String lower = fileName.toLowerCase();
+    if (lower.endsWith('.png')) return DioMediaType('image', 'png');
+    if (lower.endsWith('.webp')) return DioMediaType('image', 'webp');
+    if (lower.endsWith('.gif')) return DioMediaType('image', 'gif');
+    return DioMediaType('image', 'jpeg');
   }
 
   static List<ProductModel> _parseProducts(Object? value) {

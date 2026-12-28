@@ -6,6 +6,7 @@ import 'config/app_theme.dart';
 import 'config/dio_client.dart';
 import 'providers/auth_provider.dart';
 import 'providers/product_provider.dart';
+import 'providers/routine_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/auth/login_screen.dart';
@@ -15,8 +16,11 @@ import 'screens/products/product_detail_screen.dart';
 import 'screens/products/product_form_screen.dart';
 import 'screens/products/product_list_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/routines/routine_form_screen.dart';
+import 'screens/routines/routine_list_screen.dart';
 import 'services/auth_service.dart';
 import 'services/product_service.dart';
+import 'services/routine_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,6 +58,9 @@ class GlowShelfApp extends StatelessWidget {
         ChangeNotifierProvider<ProductProvider>(
           create: (_) => ProductProvider(ProductService(dioClient)),
         ),
+        ChangeNotifierProvider<RoutineProvider>(
+          create: (_) => RoutineProvider(RoutineService(dioClient)),
+        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, theme, _) {
@@ -71,6 +78,8 @@ class GlowShelfApp extends StatelessWidget {
               '/products': (_) => const ProductListScreen(),
               '/product-detail': (_) => const ProductDetailScreen(),
               '/product-form': (_) => const ProductFormScreen(),
+              '/routines': (_) => const RoutineListScreen(),
+              '/routine-form': (_) => const RoutineFormScreen(),
               '/profile': (_) => const ProfileScreen(),
               '/about': (_) => const AboutScreen(),
             },

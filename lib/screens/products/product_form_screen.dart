@@ -1,5 +1,8 @@
-// Anggota 2 - ProductForm: tambah/edit produk sesuai field proposal.
+// Anggota 2 - ProductForm: tambah/edit produk sesuai field proposal beserta foto produk opsional.
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -20,13 +23,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _brandController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
 
   String _category = ExpiryHelper.categories.first;
   String _usageStatus = ExpiryHelper.usageStatuses.first;
   DateTime? _openedDate;
   DateTime? _expiryDate;
   ProductModel? _existing;
+  XFile? _pickedImage;
+  Uint8List? _pickedImageBytes;
   bool _saving = false;
+  bool _expiryError = false;
   bool _initialized = false;
 
   @override
@@ -60,6 +67,40 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 75,
+        maxWidth: 1024,
+      );
+      if (picked == null) return;
+
+      final Uint8List bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _pickedImage = picked;
+        _pickedImageBytes = bytes;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      final String sourceLabel =
+          source == ImageSource.camera ? 'kamera' : 'galeri';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Tidak dapat mengambil foto dari $sourceLabel.'),
+        ),
+      );
+    }
+  }
+
+  void _clearPickedImage() {
+    setState(() {
+      _pickedImage = null;
+      _pickedImageBytes = null;
+    });
+  }
+
   Future<void> _pickDate({required bool expiry}) async {
     final DateTime now = DateTime.now();
     final DateTime? picked = await showDatePicker(
@@ -72,6 +113,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     setState(() {
       if (expiry) {
         _expiryDate = picked;
+        _expiryError = false;
       } else {
         _openedDate = picked;
       }
@@ -79,14 +121,22 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_expiryDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tanggal kedaluwarsa wajib dipilih')),
-      );
+    final bool validForm = _formKey.currentState!.validate();
+    final bool missingExpiry = _expiryDate == null;
+    if (missingExpiry) {
+      setState(() => _expiryError = true);
+    }
+
+    if (!validForm || missingExpiry) {
+      if (missingExpiry) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tanggal kedaluwarsa wajib dipilih')),
+        );
+      }
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
 
     final DateFormat formatter = DateFormat('yyyy-MM-dd');
@@ -103,18 +153,125 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     };
 
     final ProductProvider provider = context.read<ProductProvider>();
-    final bool ok = _existing == null
-        ? await provider.createProduct(payload)
-        : await provider.updateProduct(_existing!.id, payload);
+    final bool isEdit = _existing != null;
+    final bool ok = isEdit
+        ? await provider.updateProduct(
+            _existing!.id,
+            payload,
+            imageFile: _pickedImage,
+          )
+        : await provider.createProduct(
+            payload,
+            imageFile: _pickedImage,
+          );
 
     if (!mounted) return;
     setState(() => _saving = false);
-    if (ok) Navigator.of(context).pop(true);
+
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.mutationError ?? 'Gagal menyimpan produk'),
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isEdit
+              ? 'Produk berhasil diperbarui'
+              : 'Produk berhasil ditambahkan',
+        ),
+      ),
+    );
+    Navigator.of(context).pop(true);
+  }
+
+  Widget _buildImagePreview(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final String? existingUrl = _existing?.resolvedImageUrl;
+
+    Widget content;
+    if (_pickedImageBytes != null) {
+      content = Image.memory(
+        _pickedImageBytes!,
+        width: double.infinity,
+        height: 180,
+        fit: BoxFit.cover,
+      );
+    } else if (existingUrl != null) {
+      content = Image.network(
+        existingUrl,
+        width: double.infinity,
+        height: 180,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return const SizedBox(
+            height: 180,
+            child: Center(child: CircularProgressIndicator()),
+          );
+        },
+        errorBuilder: (_, _, _) => _buildImagePlaceholder(
+          theme,
+          colorScheme,
+          label: 'Foto produk tidak dapat dimuat',
+        ),
+      );
+    } else {
+      content = _buildImagePlaceholder(
+        theme,
+        colorScheme,
+        label: 'Belum ada foto produk',
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        height: 180,
+        color: colorScheme.surfaceContainerHighest,
+        child: content,
+      ),
+    );
+  }
+
+  Widget _buildImagePlaceholder(
+    ThemeData theme,
+    ColorScheme colorScheme, {
+    required String label,
+  }) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.spa_outlined,
+            size: 48,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
     final DateFormat formatter = DateFormat('dd MMM yyyy');
+    final Color errorColor = colorScheme.error;
 
     return Scaffold(
       appBar: AppBar(
@@ -126,13 +283,59 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           child: Form(
             key: _formKey,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                Text(
+                  'Foto Produk (Opsional)',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                _buildImagePreview(context),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Pilih dari Galeri'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () => _pickImage(ImageSource.camera),
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: const Text('Ambil Foto'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_pickedImage != null) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _saving ? null : _clearPickedImage,
+                      icon: Icon(Icons.delete_outline, color: errorColor),
+                      label: Text(
+                        'Hapus Pilihan Foto',
+                        style: TextStyle(color: errorColor),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: _nameController,
                   validator: (value) =>
                       Validators.required(value, 'Nama produk'),
                   decoration: const InputDecoration(
-                    labelText: 'Nama Produk',
+                    labelText: 'Nama Produk *',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -141,7 +344,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   controller: _brandController,
                   validator: (value) => Validators.required(value, 'Merek'),
                   decoration: const InputDecoration(
-                    labelText: 'Merek',
+                    labelText: 'Merek *',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -171,16 +374,36 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   subtitle: Text(
                     _openedDate == null ? '-' : formatter.format(_openedDate!),
                   ),
-                  trailing: const Icon(Icons.calendar_today),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      if (_openedDate != null)
+                        IconButton(
+                          tooltip: 'Hapus tanggal dibuka',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () => setState(() => _openedDate = null),
+                        ),
+                      const Icon(Icons.calendar_today),
+                    ],
+                  ),
                   onTap: () => _pickDate(expiry: false),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Tanggal Kedaluwarsa *'),
-                  subtitle: Text(
-                    _expiryDate == null ? '-' : formatter.format(_expiryDate!),
+                  title: Text(
+                    'Tanggal Kedaluwarsa *',
+                    style: _expiryError ? TextStyle(color: errorColor) : null,
                   ),
-                  trailing: const Icon(Icons.calendar_today),
+                  subtitle: Text(
+                    _expiryDate == null
+                        ? (_expiryError ? 'Wajib dipilih' : '-')
+                        : formatter.format(_expiryDate!),
+                    style: _expiryError ? TextStyle(color: errorColor) : null,
+                  ),
+                  trailing: Icon(
+                    Icons.calendar_today,
+                    color: _expiryError ? errorColor : null,
+                  ),
                   onTap: () => _pickDate(expiry: true),
                 ),
                 const SizedBox(height: 8),
@@ -194,7 +417,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       .map(
                         (status) => DropdownMenuItem<String>(
                           value: status,
-                          child: Text(status),
+                          child: Text(ExpiryHelper.usageStatusLabel(status)),
                         ),
                       )
                       .toList(),

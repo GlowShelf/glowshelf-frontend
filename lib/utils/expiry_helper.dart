@@ -1,4 +1,4 @@
-// Anggota 2 - status kedaluwarsa dan konstanta kategori produk.
+// Anggota 2 - status kedaluwarsa, sisa hari, label pemakaian, dan konstanta kategori produk.
 import 'package:flutter/material.dart';
 
 enum ExpiryStatus { safe, soon, expired }
@@ -19,8 +19,16 @@ class ExpiryHelper {
     'finished',
   ];
 
-  /// Aman > 30 hari, Segera Expired <= 30 hari, Expired < 0 hari.
-  static ExpiryStatus status(DateTime expiryDate, {DateTime? now}) {
+  static String usageStatusLabel(String status) {
+    return switch (status) {
+      'unopened' => 'Belum Dibuka',
+      'opened' => 'Dipakai',
+      'finished' => 'Habis',
+      _ => status,
+    };
+  }
+
+  static int daysRemaining(DateTime expiryDate, {DateTime? now}) {
     final DateTime reference = now ?? DateTime.now();
     final DateTime today = DateTime(
       reference.year,
@@ -32,7 +40,19 @@ class ExpiryHelper {
       expiryDate.month,
       expiryDate.day,
     );
-    final int days = expiry.difference(today).inDays;
+    return expiry.difference(today).inDays;
+  }
+
+  static String remainingLabel(DateTime expiryDate, {DateTime? now}) {
+    final int days = daysRemaining(expiryDate, now: now);
+    if (days < 0) return 'Lewat ${days.abs()} hari';
+    if (days == 0) return 'Kedaluwarsa hari ini';
+    return '$days hari lagi';
+  }
+
+  /// Aman > 30 hari, Segera Expired <= 30 hari, Expired < 0 hari.
+  static ExpiryStatus status(DateTime expiryDate, {DateTime? now}) {
+    final int days = daysRemaining(expiryDate, now: now);
 
     if (days < 0) return ExpiryStatus.expired;
     if (days <= 30) return ExpiryStatus.soon;
