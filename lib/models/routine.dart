@@ -10,6 +10,11 @@ class Routine {
     required this.timeOfDay,
     required this.stepOrder,
     this.notes,
+    this.productUsageStatus,
+    this.productStatus,
+    this.productStatusLabel,
+    this.productStatusWarning,
+    this.productImageUrl,
   });
 
   final int id;
@@ -21,6 +26,21 @@ class Routine {
   final String timeOfDay;
   final int stepOrder;
   final String? notes;
+  final String? productUsageStatus;
+  final String? productStatus; // safe | soon | expired | finished (dari backend)
+  final String? productStatusLabel;
+  final String? productStatusWarning;
+  final String? productImageUrl;
+
+  bool get isProductExpired => productStatus == 'expired';
+  bool get isProductSoon => productStatus == 'soon';
+  bool get isProductFinished =>
+      productStatus == 'finished' || productUsageStatus == 'finished';
+  bool get hasProductWarning =>
+      (productStatusWarning != null && productStatusWarning!.trim().isNotEmpty) ||
+      isProductExpired ||
+      isProductSoon ||
+      isProductFinished;
 
   factory Routine.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic> product = json['product'] is Map
@@ -38,6 +58,12 @@ class Routine {
     final String? normalizedNotes =
         (rawNotes == null || rawNotes.trim().isEmpty) ? null : rawNotes.trim();
 
+    String? _clean(dynamic v) {
+      if (v == null) return null;
+      final String s = v.toString().trim();
+      return s.isEmpty ? null : s;
+    }
+
     return Routine(
       id: _asInt(json['id']),
       userId: _asInt(json['user_id'] ?? json['userId']),
@@ -52,6 +78,13 @@ class Routine {
       timeOfDay: normalizedTime,
       stepOrder: _asInt(json['step_order'] ?? json['stepOrder'], fallback: 1),
       notes: normalizedNotes,
+      productUsageStatus: _clean(
+        json['product_usage_status'] ?? product['usage_status'],
+      ),
+      productStatus: _clean(json['product_status']),
+      productStatusLabel: _clean(json['product_status_label']),
+      productStatusWarning: _clean(json['product_status_warning']),
+      productImageUrl: _clean(json['product_image_url'] ?? product['image_url']),
     );
   }
 
@@ -65,6 +98,11 @@ class Routine {
         'time_of_day': timeOfDay,
         'step_order': stepOrder,
         'notes': notes,
+        'product_usage_status': productUsageStatus,
+        'product_status': productStatus,
+        'product_status_label': productStatusLabel,
+        'product_status_warning': productStatusWarning,
+        'product_image_url': productImageUrl,
       };
 
   static int _asInt(Object? value, {int fallback = 0}) {

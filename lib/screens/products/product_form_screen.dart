@@ -19,13 +19,17 @@ class ProductFormScreen extends StatefulWidget {
 }
 
 class _ProductFormScreenState extends State<ProductFormScreen> {
+  static const String _otherCategoryValue = '__other__';
+
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _brandController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _customCategoryController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
   String _category = ExpiryHelper.categories.first;
+  bool _isOtherCategory = false;
   String _usageStatus = ExpiryHelper.usageStatuses.first;
   DateTime? _openedDate;
   DateTime? _expiryDate;
@@ -49,9 +53,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameController.text = args.productName;
     _brandController.text = args.brand;
     _notesController.text = args.notes ?? '';
-    _category = ExpiryHelper.categories.contains(args.category)
-        ? args.category
-        : ExpiryHelper.categories.first;
+    final existingCategory = args.category.trim();
+    if (ExpiryHelper.categories.contains(existingCategory)) {
+      _category = existingCategory;
+      _isOtherCategory = false;
+      _customCategoryController.clear();
+    } else if (existingCategory.isNotEmpty) {
+      _category = _otherCategoryValue;
+      _isOtherCategory = true;
+      _customCategoryController.text = existingCategory;
+    } else {
+      _category = ExpiryHelper.categories.first;
+      _isOtherCategory = false;
+      _customCategoryController.clear();
+    }
     _usageStatus = ExpiryHelper.usageStatuses.contains(args.usageStatus)
         ? args.usageStatus
         : ExpiryHelper.usageStatuses.first;
@@ -64,6 +79,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameController.dispose();
     _brandController.dispose();
     _notesController.dispose();
+    _customCategoryController.dispose();
     super.dispose();
   }
 
@@ -71,7 +87,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     try {
       final XFile? picked = await _picker.pickImage(
         source: source,
-        imageQuality: 75,
+        // Kompresi otomatis agar foto kamera HP tetap aman untuk batas upload backend (2 MB).
+        imageQuality: 80,
         maxWidth: 1024,
       );
       if (picked == null) return;
@@ -92,6 +109,61 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _showImageSourceSheet() async {
+    if (_saving) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Ambil dari Kamera'),
+                subtitle: const Text('Gunakan kamera HP untuk foto langsung'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Pilih dari Galeri'),
+                subtitle: const Text('Pilih foto yang sudah ada di perangkat'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickImage(ImageSource.gallery);
+                },
+              ),
+              if (_pickedImage != null || _existing?.resolvedImageUrl != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
+                    _pickedImage != null
+                        ? 'Hapus pilihan foto'
+                        : 'Foto saat ini akan dipertahankan saat disimpan',
+                  ),
+                  enabled: _pickedImage != null,
+                  onTap: _pickedImage == null
+                      ? null
+                      : () {
+                          Navigator.of(sheetContext).pop();
+                          _clearPickedImage();
+                        },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _clearPickedImage() {
@@ -136,6 +208,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
+    final String resolvedCategory = _isOtherCategory
+        ? _customCategoryController.text.trim()
+        : _category.trim();
+    if (resolvedCategory.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kategori wajib diisi')),
+      );
+      return;
+    }
+
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
 
@@ -143,7 +225,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final Map<String, dynamic> payload = <String, dynamic>{
       'product_name': _nameController.text.trim(),
       'brand': _brandController.text.trim(),
-      'category': _category,
+      'category': resolvedCategory,
       'opened_date': _openedDate == null ? null : formatter.format(_openedDate!),
       'expiry_date': formatter.format(_expiryDate!),
       'usage_status': _usageStatus,
@@ -229,13 +311,42 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: double.infinity,
-        height: 180,
-        color: colorScheme.surfaceContainerHighest,
-        child: content,
+    return Semantics(
+      button: true,
+      label: 'Pilih atau ambil foto produk',
+      child: InkWell(
+        onTap: _saving ? null : _showImageSourceSheet,
+        borderRadius: BorderRadius.circular(12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            height: 180,
+            color: colorScheme.surfaceContainerHighest,
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                content,
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Material(
+                    color: colorScheme.surface.withValues(alpha: 0.9),
+                    shape: const CircleBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.add_a_photo_outlined,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -292,28 +403,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 const SizedBox(height: 8),
                 _buildImagePreview(context),
                 const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('Pilih dari Galeri'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _saving
-                            ? null
-                            : () => _pickImage(ImageSource.camera),
-                        icon: const Icon(Icons.camera_alt_outlined),
-                        label: const Text('Ambil Foto'),
-                      ),
-                    ),
-                  ],
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _showImageSourceSheet,
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    _pickedImage != null || _existing?.resolvedImageUrl != null
+                        ? 'Ganti Foto Produk'
+                        : 'Pilih / Ambil Foto Produk',
+                  ),
                 ),
                 if (_pickedImage != null) ...<Widget>[
                   const SizedBox(height: 4),
@@ -329,6 +426,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     ),
                   ),
                 ],
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Sumber foto: Kamera atau Galeri. Foto dikompresi otomatis (maks. 1024px, kualitas 80%) agar aman untuk unggah.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _nameController,
@@ -355,18 +461,48 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     labelText: 'Kategori',
                     border: OutlineInputBorder(),
                   ),
-                  items: ExpiryHelper.categories
-                      .map(
-                        (category) => DropdownMenuItem<String>(
-                          value: category,
-                          child: Text(category),
-                        ),
-                      )
-                      .toList(),
+                  items: <DropdownMenuItem<String>>[
+                    ...ExpiryHelper.categories.map(
+                      (category) => DropdownMenuItem<String>(
+                        value: category,
+                        child: Text(category),
+                      ),
+                    ),
+                    const DropdownMenuItem<String>(
+                      value: _otherCategoryValue,
+                      child: Text('Lainnya...'),
+                    ),
+                  ],
                   onChanged: (value) {
-                    if (value != null) setState(() => _category = value);
+                    if (value == null) return;
+                    setState(() {
+                      _category = value;
+                      _isOtherCategory = value == _otherCategoryValue;
+                      if (!_isOtherCategory) {
+                        _customCategoryController.clear();
+                      }
+                    });
                   },
                 ),
+                if (_isOtherCategory) ...<Widget>[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _customCategoryController,
+                    textCapitalization: TextCapitalization.words,
+                    validator: (value) {
+                      if (!_isOtherCategory) return null;
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) return 'Kategori wajib diisi';
+                      if (text.length > 50) return 'Kategori maksimal 50 karakter';
+                      return null;
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Kategori Lainnya *',
+                      hintText: 'Contoh: Eye Cream',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -410,8 +546,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _usageStatus,
                   decoration: const InputDecoration(
-                    labelText: 'Status Pemakaian',
+                    labelText: 'Kondisi Produk',
                     border: OutlineInputBorder(),
+                    helperText:
+                        'Produk yang sudah habis tidak akan dihitung sebagai peringatan expired.',
+                    helperMaxLines: 2,
                   ),
                   items: ExpiryHelper.usageStatuses
                       .map(

@@ -1,4 +1,4 @@
-// Anggota 2 - ProductDetail: detail produk, foto, edit, dan hapus konfirmasi.
+// Anggota 2 - ProductDetail: detail produk, foto, edit, aksi cepat, dan hapus konfirmasi.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +22,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   ProductModel? _product;
   int? _productId;
   bool _loading = true;
+  bool _actionLoading = false;
   String? _loadError;
   bool _initialized = false;
 
@@ -65,6 +66,75 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     });
   }
 
+  Future<void> _quickUpdate({
+    required String usageStatus,
+    DateTime? openedDate,
+    required String successMessage,
+  }) async {
+    final product = _product;
+    if (product == null || _actionLoading) return;
+
+    setState(() => _actionLoading = true);
+    final provider = context.read<ProductProvider>();
+    final DateFormat fmt = DateFormat('yyyy-MM-dd');
+    final payload = <String, dynamic>{
+      'product_name': product.productName,
+      'brand': product.brand,
+      'category': product.category,
+      'opened_date': openedDate == null ? null : fmt.format(openedDate),
+      'expiry_date': fmt.format(product.expiryDate),
+      'usage_status': usageStatus,
+      'notes': product.notes,
+    };
+
+    final ok = await provider.updateProduct(product.id, payload);
+    if (!mounted) return;
+
+    if (!ok) {
+      setState(() => _actionLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(provider.mutationError ?? 'Gagal memperbarui status produk')),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+    await _load(product.id);
+    if (mounted) setState(() => _actionLoading = false);
+  }
+
+  Future<void> _markAsOpened() async {
+    final product = _product;
+    if (product == null) return;
+    await _quickUpdate(
+      usageStatus: 'opened',
+      openedDate: product.openedDate ?? DateTime.now(),
+      successMessage: 'Produk ditandai sedang dipakai',
+    );
+  }
+
+  Future<void> _markAsFinished() async {
+    final product = _product;
+    if (product == null) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tandai produk habis?'),
+        content: Text('${product.productName} akan ditandai sebagai habis.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Tandai Habis')),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    await _quickUpdate(
+      usageStatus: 'finished',
+      openedDate: product.openedDate,
+      successMessage: 'Produk ditandai habis',
+    );
+  }
+
   Future<void> _delete() async {
     final ProductModel? product = _product;
     if (product == null) return;
@@ -94,9 +164,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.mutationError ?? 'Gagal menghapus produk'),
-        ),
+        SnackBar(content: Text(provider.mutationError ?? 'Gagal menghapus produk')),
       );
       return;
     }
@@ -107,56 +175,153 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     Navigator.of(context).pop(true);
   }
 
-  Widget _buildProductImage(BuildContext context, String? imageUrl) {
+  void _openImageViewer(String imageUrl, String title) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) {
+        return Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          backgroundColor: Colors.black,
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4,
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const Center(child: CircularProgressIndicator());
+                    },
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(Icons.broken_image_outlined, color: Colors.white70, size: 56),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                left: 8,
+                right: 8,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      tooltip: 'Tutup',
+                    ),
+                  ],
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 12,
+                child: Text(
+                  'Cubit untuk zoom, geser untuk melihat detail',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildProductImage(BuildContext context, ProductModel product) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
+    final imageUrl = product.resolvedImageUrl;
 
-    Widget fallback(String label) {
+    Widget fallback(String label, {IconData icon = Icons.spa_outlined}) {
       return Container(
         width: double.infinity,
-        height: 220,
+        height: 240,
         color: colorScheme.primaryContainer,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(
-              Icons.spa_outlined,
-              size: 56,
-              color: colorScheme.onPrimaryContainer,
-            ),
+            Icon(icon, size: 56, color: colorScheme.onPrimaryContainer),
             const SizedBox(height: 8),
             Text(
               label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onPrimaryContainer,
-              ),
+              style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onPrimaryContainer),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
       );
     }
 
+    final image = imageUrl == null
+        ? fallback('Belum ada foto produk', icon: ExpiryHelper.categoryIcon(product.category))
+        : Image.network(
+            imageUrl,
+            width: double.infinity,
+            height: 240,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return Container(
+                width: double.infinity,
+                height: 240,
+                color: colorScheme.surfaceContainerHighest,
+                child: const Center(child: CircularProgressIndicator()),
+              );
+            },
+            errorBuilder: (_, __, ___) => fallback(
+              'Foto produk tidak dapat dimuat',
+              icon: ExpiryHelper.categoryIcon(product.category),
+            ),
+          );
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: imageUrl == null
-          ? fallback('Belum ada foto produk')
-          : Image.network(
-              imageUrl,
-              width: double.infinity,
-              height: 220,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return Container(
-                  width: double.infinity,
-                  height: 220,
-                  color: colorScheme.surfaceContainerHighest,
-                  child: const Center(child: CircularProgressIndicator()),
-                );
-              },
-              errorBuilder: (_, _, _) =>
-                  fallback('Foto produk tidak dapat dimuat'),
+      child: Stack(
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: imageUrl == null ? null : () => _openImageViewer(imageUrl, product.productName),
+              child: image,
             ),
+          ),
+          if (imageUrl != null)
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.zoom_in, color: Colors.white, size: 16),
+                    SizedBox(width: 4),
+                    Text('Tap untuk zoom', style: TextStyle(color: Colors.white, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -187,10 +352,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       );
     }
 
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final DateFormat formatter = DateFormat('dd MMM yyyy');
     final ExpiryStatus status = ExpiryHelper.status(product.expiryDate);
-    final String remainingLabel =
-        ExpiryHelper.remainingLabel(product.expiryDate);
+    final String remainingLabel = ExpiryHelper.remainingLabel(product.expiryDate);
+    final progress = ExpiryHelper.shelfLifeProgress(
+      expiryDate: product.expiryDate,
+      openedDate: product.openedDate,
+    );
+    final isFinished = product.usageStatus == 'finished';
+    final isOpened = product.usageStatus == 'opened';
 
     return Scaffold(
       appBar: AppBar(
@@ -198,7 +370,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         actions: <Widget>[
           IconButton(
             tooltip: 'Edit Produk',
-            icon: const Icon(Icons.edit),
+            icon: const Icon(Icons.edit_outlined),
             onPressed: () async {
               final Object? updated = await Navigator.of(context).pushNamed(
                 '/product-form',
@@ -211,54 +383,114 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: <Widget>[
-          _buildProductImage(context, product.resolvedImageUrl),
+          _buildProductImage(context, product),
           const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (isFinished)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.grey),
+                          ),
+                          child: const Text('Habis', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w600, fontSize: 12)),
+                        )
+                      else
+                        StatusBadge(status: status),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          remainingLabel,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: isFinished ? cs.onSurfaceVariant : status.color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Sisa masa pakai', style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant)),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 8,
+                      backgroundColor: (isFinished ? Colors.grey : status.color).withValues(alpha: 0.14),
+                      valueColor: AlwaysStoppedAnimation<Color>(isFinished ? Colors.grey : status.color),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    ExpiryHelper.shelfLifeProgressLabel(
+                      expiryDate: product.expiryDate,
+                      openedDate: product.openedDate,
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
-            children: <Widget>[
-              const Text('Status: '),
-              StatusBadge(status: status),
-              const SizedBox(width: 8),
-              Text(
-                '($remainingLabel)',
-                style: TextStyle(
-                  color: status.color,
-                  fontWeight: FontWeight.w600,
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: (_actionLoading || isOpened || isFinished) ? null : _markAsOpened,
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: Text(isOpened ? 'Sudah Dibuka' : 'Mulai Pakai'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: (_actionLoading || isFinished) ? null : _markAsFinished,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: Text(isFinished ? 'Sudah Habis' : 'Tandai Habis'),
                 ),
               ),
             ],
           ),
+          if (_actionLoading) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
           const SizedBox(height: 12),
           _DetailRow(label: 'Merek', value: product.brand),
           _DetailRow(label: 'Kategori', value: product.category),
           _DetailRow(
             label: 'Tanggal Dibuka',
-            value: product.openedDate == null
-                ? '-'
-                : formatter.format(product.openedDate!),
+            value: product.openedDate == null ? '-' : formatter.format(product.openedDate!),
           ),
           _DetailRow(
             label: 'Tanggal Kedaluwarsa',
-            value: '${formatter.format(product.expiryDate)} ($remainingLabel)',
+            value: formatter.format(product.expiryDate),
           ),
           _DetailRow(
-            label: 'Status Pemakaian',
+            label: 'Kondisi Produk',
             value: ExpiryHelper.usageStatusLabel(product.usageStatus),
           ),
-          _DetailRow(label: 'Catatan', value: product.notes ?? '-'),
-        ],
-      ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          onPressed: _delete,
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('Hapus Produk'),
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
+          _DetailRow(label: 'Catatan', value: (product.notes == null || product.notes!.trim().isEmpty) ? '-' : product.notes!),
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
+            onPressed: _actionLoading ? null : _delete,
+            icon: Icon(Icons.delete_outline, color: cs.error),
+            label: Text('Hapus Produk', style: TextStyle(color: cs.error)),
+            style: OutlinedButton.styleFrom(side: BorderSide(color: cs.error.withValues(alpha: 0.5))),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -273,6 +505,7 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text(label),
         subtitle: Text(value),
