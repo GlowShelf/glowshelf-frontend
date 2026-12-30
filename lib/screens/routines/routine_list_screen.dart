@@ -10,7 +10,14 @@ import '../../widgets/error_state.dart';
 import '../../widgets/loading_state.dart';
 
 class RoutineListScreen extends StatefulWidget {
-  const RoutineListScreen({super.key});
+  const RoutineListScreen({
+    super.key,
+    this.embedded = false,
+    this.initialTimeOfDay,
+  });
+
+  final bool embedded;
+  final String? initialTimeOfDay; // 'AM' | 'PM'
 
   @override
   State<RoutineListScreen> createState() => _RoutineListScreenState();
@@ -36,11 +43,13 @@ class _RoutineListScreenState extends State<RoutineListScreen>
     if (_initialized) return;
     _initialized = true;
 
-    final args = ModalRoute.of(context)?.settings.arguments;
-    String initial = 'AM';
-    if (args is String && args.toUpperCase() == 'PM') initial = 'PM';
-    if (args is Map && args['time_of_day']?.toString().toUpperCase() == 'PM') {
-      initial = 'PM';
+    final args = widget.embedded ? null : ModalRoute.of(context)?.settings.arguments;
+    String initial = widget.initialTimeOfDay?.toUpperCase() == 'PM' ? 'PM' : 'AM';
+    if (widget.initialTimeOfDay == null) {
+      if (args is String && args.toUpperCase() == 'PM') initial = 'PM';
+      if (args is Map && args['time_of_day']?.toString().toUpperCase() == 'PM') {
+        initial = 'PM';
+      }
     }
     if (initial == 'PM') {
       _tabController.index = 1;
@@ -51,6 +60,20 @@ class _RoutineListScreenState extends State<RoutineListScreen>
       context.read<RoutineProvider>().setTimeOfDay(_activeTimeOfDay);
       _load();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant RoutineListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialTimeOfDay != oldWidget.initialTimeOfDay &&
+        widget.initialTimeOfDay != null) {
+      final wantPm = widget.initialTimeOfDay!.toUpperCase() == 'PM';
+      final targetIndex = wantPm ? 1 : 0;
+      if (_tabController.index != targetIndex) {
+        _tabController.animateTo(targetIndex);
+        context.read<RoutineProvider>().setTimeOfDay(wantPm ? 'PM' : 'AM');
+      }
+    }
   }
 
   @override
@@ -119,6 +142,37 @@ class _RoutineListScreenState extends State<RoutineListScreen>
 
   @override
   Widget build(BuildContext context) {
+    final tabView = Consumer<RoutineProvider>(
+      builder: (context, provider, _) {
+        return TabBarView(
+          controller: _tabController,
+          children: <Widget>[
+            _buildTabBody(provider, 'AM'),
+            _buildTabBody(provider, 'PM'),
+          ],
+        );
+      },
+    );
+
+    if (widget.embedded) {
+      final cs = Theme.of(context).colorScheme;
+      return Column(
+        children: [
+          Material(
+            color: cs.surface,
+            child: TabBar(
+              controller: _tabController,
+              tabs: const <Widget>[
+                Tab(icon: Icon(Icons.wb_sunny_outlined), text: 'Pagi (AM)'),
+                Tab(icon: Icon(Icons.nights_stay_outlined), text: 'Malam (PM)'),
+              ],
+            ),
+          ),
+          Expanded(child: tabView),
+        ],
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Rutinitas Pagi & Malam'),
@@ -142,17 +196,7 @@ class _RoutineListScreenState extends State<RoutineListScreen>
         icon: const Icon(Icons.add),
         label: const Text('Tambah'),
       ),
-      body: Consumer<RoutineProvider>(
-        builder: (context, provider, _) {
-          return TabBarView(
-            controller: _tabController,
-            children: <Widget>[
-              _buildTabBody(provider, 'AM'),
-              _buildTabBody(provider, 'PM'),
-            ],
-          );
-        },
-      ),
+      body: tabView,
     );
   }
 
@@ -198,7 +242,7 @@ class _RoutineListScreenState extends State<RoutineListScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         itemCount: routines.length + (warningCount > 0 ? 1 : 0),
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           if (warningCount > 0 && index == 0) {
             return _RoutineWarningBanner(count: warningCount);

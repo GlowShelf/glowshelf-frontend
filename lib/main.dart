@@ -11,7 +11,7 @@ import 'providers/theme_provider.dart';
 import 'screens/about/about_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/splash_screen.dart';
-import 'screens/dashboard/dashboard_screen.dart';
+import 'screens/main_navigation_screen.dart';
 import 'screens/products/product_detail_screen.dart';
 import 'screens/products/product_form_screen.dart';
 import 'screens/products/product_list_screen.dart';
@@ -74,7 +74,7 @@ class GlowShelfApp extends StatelessWidget {
             routes: <String, WidgetBuilder>{
               '/splash': (_) => const SplashScreen(),
               '/login': (_) => const LoginScreen(),
-              '/dashboard': (_) => const DashboardScreen(),
+              '/dashboard': (_) => const MainNavigationScreen(),
               '/products': (_) => const ProductListScreen(),
               '/product-detail': (_) => const ProductDetailScreen(),
               '/product-form': (_) => const ProductFormScreen(),

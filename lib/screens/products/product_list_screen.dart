@@ -13,7 +13,14 @@ import '../../widgets/loading_state.dart';
 import '../../widgets/status_badge.dart';
 
 class ProductListScreen extends StatefulWidget {
-  const ProductListScreen({super.key});
+  const ProductListScreen({
+    super.key,
+    this.embedded = false,
+    this.initialStatusFilter,
+  });
+
+  final bool embedded;
+  final String? initialStatusFilter; // 'safe'|'soon'|'expired'|null
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
@@ -31,24 +38,32 @@ class _ProductListScreenState extends State<ProductListScreen> {
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
-    final args = ModalRoute.of(context)?.settings.arguments;
-    if (args is Map) {
-      final status = args['status']?.toString();
-      _statusFilter = switch (status) {
-        'safe' => ProductStatusFilter.safe,
-        'soon' => ProductStatusFilter.soon,
-        'expired' => ProductStatusFilter.expired,
-        _ => ProductStatusFilter.all,
-      };
-    } else if (args is String) {
-      _statusFilter = switch (args) {
-        'safe' => ProductStatusFilter.safe,
-        'soon' => ProductStatusFilter.soon,
-        'expired' => ProductStatusFilter.expired,
-        _ => ProductStatusFilter.all,
-      };
-    }
+    final args = widget.embedded ? null : ModalRoute.of(context)?.settings.arguments;
+    final status = widget.initialStatusFilter ??
+        (args is Map ? args['status']?.toString() : (args is String ? args : null));
+    _statusFilter = switch (status) {
+      'safe' => ProductStatusFilter.safe,
+      'soon' => ProductStatusFilter.soon,
+      'expired' => ProductStatusFilter.expired,
+      _ => ProductStatusFilter.all,
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant ProductListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStatusFilter != oldWidget.initialStatusFilter) {
+      final status = widget.initialStatusFilter;
+      setState(() {
+        _statusFilter = switch (status) {
+          'safe' => ProductStatusFilter.safe,
+          'soon' => ProductStatusFilter.soon,
+          'expired' => ProductStatusFilter.expired,
+          _ => ProductStatusFilter.all,
+        };
+      });
+    }
   }
 
   @override
@@ -130,6 +145,105 @@ class _ProductListScreenState extends State<ProductListScreen> {
         _category != null ||
         _statusFilter != ProductStatusFilter.all;
 
+    final body = Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              labelText: 'Cari nama atau merek',
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _debounce?.cancel();
+                        _searchController.clear();
+                        setState(() {});
+                        _load();
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: _onSearchChanged,
+            onSubmitted: (_) {
+              _debounce?.cancel();
+              _load();
+            },
+          ),
+        ),
+        Expanded(
+          child: Consumer<ProductProvider>(
+            builder: (context, product, _) {
+              final categoryOptions = _buildCategoryOptions(product.items);
+              final String? selectedCategory = _category == null
+                  ? null
+                  : categoryOptions.firstWhere(
+                      (c) => c.toLowerCase() == _category!.toLowerCase(),
+                      orElse: () => _category!,
+                    );
+
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: DropdownButtonFormField<String?>(
+                      key: ValueKey<String?>(selectedCategory),
+                      initialValue: selectedCategory,
+                      decoration: const InputDecoration(
+                        labelText: 'Kategori',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: <DropdownMenuItem<String?>>[
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Semua kategori'),
+                        ),
+                        ...categoryOptions.map(
+                          (category) => DropdownMenuItem<String?>(
+                            value: category,
+                            child: Text(category),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() => _category = value);
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: ProductStatusFilter.values.map((filter) {
+                        final selected = _statusFilter == filter;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                          child: ChoiceChip(
+                            label: Text(filter.label),
+                            selected: selected,
+                            onSelected: (_) => setState(() => _statusFilter = filter),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  Expanded(child: _buildListBody(product, hasFilter)),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+
+    if (widget.embedded) return body;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Produk Saya')),
       floatingActionButton: FloatingActionButton.extended(
@@ -137,102 +251,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Tambah'),
       ),
-      body: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                labelText: 'Cari nama atau merek',
-                prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Hapus pencarian',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _debounce?.cancel();
-                          _searchController.clear();
-                          setState(() {});
-                          _load();
-                        },
-                      )
-                    : null,
-              ),
-              onChanged: _onSearchChanged,
-              onSubmitted: (_) {
-                _debounce?.cancel();
-                _load();
-              },
-            ),
-          ),
-          Expanded(
-            child: Consumer<ProductProvider>(
-              builder: (context, product, _) {
-                final categoryOptions = _buildCategoryOptions(product.items);
-                final String? selectedCategory = _category == null
-                    ? null
-                    : categoryOptions.firstWhere(
-                        (c) => c.toLowerCase() == _category!.toLowerCase(),
-                        orElse: () => _category!,
-                      );
-
-                return Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: DropdownButtonFormField<String?>(
-                        key: ValueKey<String?>(selectedCategory),
-                        initialValue: selectedCategory,
-                        decoration: const InputDecoration(
-                          labelText: 'Kategori',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: <DropdownMenuItem<String?>>[
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Semua kategori'),
-                          ),
-                          ...categoryOptions.map(
-                            (category) => DropdownMenuItem<String?>(
-                              value: category,
-                              child: Text(category),
-                            ),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          setState(() => _category = value);
-                        },
-                      ),
-                    ),
-                    SizedBox(
-                      height: 44,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: ProductStatusFilter.values.map((filter) {
-                          final selected = _statusFilter == filter;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                            child: ChoiceChip(
-                              label: Text(filter.label),
-                              selected: selected,
-                              onSelected: (_) => setState(() => _statusFilter = filter),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    Expanded(child: _buildListBody(product, hasFilter)),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+      body: body,
     );
   }
 
@@ -264,7 +283,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
         itemCount: filtered.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final item = filtered[index];
           return _ProductCard(
@@ -417,7 +436,7 @@ class _ProductThumbnail extends StatelessWidget {
                   ),
                 );
               },
-              errorBuilder: (_, __, ___) => fallback(),
+              errorBuilder: (_, _, _) => fallback(),
             ),
     );
   }

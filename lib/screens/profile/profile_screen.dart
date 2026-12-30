@@ -25,7 +25,9 @@ const List<_Member> _members = <_Member>[
 ];
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -91,9 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final user = auth.user;
         final colorScheme = Theme.of(context).colorScheme;
 
-        return Scaffold(
-          appBar: AppBar(title: const Text('Profil'), centerTitle: true),
-          body: ListView(
+        final body = ListView(
             padding: const EdgeInsets.all(16),
             children: <Widget>[
               // Informasi pengguna.
@@ -191,16 +191,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
 
               Card(
-                child: SwitchListTile(
-                  title: const Text('Mode Gelap'),
-                  subtitle: const Text(
-                    'Ubah tampilan aplikasi menjadi tema gelap',
-                  ),
-                  secondary: const Icon(Icons.dark_mode_outlined),
-                  value: theme.themeMode == ThemeMode.dark,
-                  onChanged: (_) {
-                    theme.toggleDarkMode();
-                  },
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('Mode Gelap'),
+                      subtitle: const Text(
+                        'Ubah tampilan aplikasi menjadi tema gelap',
+                      ),
+                      secondary: const Icon(Icons.dark_mode_outlined),
+                      value: theme.themeMode == ThemeMode.dark,
+                      onChanged: (_) {
+                        theme.toggleDarkMode();
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.info_outline),
+                      title: const Text('Tentang Aplikasi'),
+                      subtitle: const Text('Info GlowShelf dan teknologi'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).pushNamed('/about'),
+                    ),
+                  ],
                 ),
               ),
 
@@ -228,7 +240,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 24),
             ],
-          ),
+          );
+
+        if (widget.embedded) return body;
+
+        return Scaffold(
+          appBar: AppBar(title: const Text('Profil'), centerTitle: true),
+          body: body,
         );
       },
     );

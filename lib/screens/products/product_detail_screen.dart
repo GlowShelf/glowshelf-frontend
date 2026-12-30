@@ -197,7 +197,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       if (progress == null) return child;
                       return const Center(child: CircularProgressIndicator());
                     },
-                    errorBuilder: (_, __, ___) => const Center(
+                    errorBuilder: (_, _, _) => const Center(
                       child: Icon(Icons.broken_image_outlined, color: Colors.white70, size: 56),
                     ),
                   ),
@@ -283,7 +283,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 child: const Center(child: CircularProgressIndicator()),
               );
             },
-            errorBuilder: (_, __, ___) => fallback(
+            errorBuilder: (_, _, _) => fallback(
               'Foto produk tidak dapat dimuat',
               icon: ExpiryHelper.categoryIcon(product.category),
             ),
@@ -403,7 +403,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(color: Colors.grey),
                           ),
-                          child: const Text('Habis', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w600, fontSize: 12)),
+                          child: const Text('Sudah Habis', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w600, fontSize: 12)),
                         )
                       else
                         StatusBadge(status: status),

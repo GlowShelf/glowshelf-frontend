@@ -58,7 +58,7 @@ class Routine {
     final String? normalizedNotes =
         (rawNotes == null || rawNotes.trim().isEmpty) ? null : rawNotes.trim();
 
-    String? _clean(dynamic v) {
+    String? cleanText(dynamic v) {
       if (v == null) return null;
       final String s = v.toString().trim();
       return s.isEmpty ? null : s;
@@ -78,13 +78,13 @@ class Routine {
       timeOfDay: normalizedTime,
       stepOrder: _asInt(json['step_order'] ?? json['stepOrder'], fallback: 1),
       notes: normalizedNotes,
-      productUsageStatus: _clean(
+      productUsageStatus: cleanText(
         json['product_usage_status'] ?? product['usage_status'],
       ),
-      productStatus: _clean(json['product_status']),
-      productStatusLabel: _clean(json['product_status_label']),
-      productStatusWarning: _clean(json['product_status_warning']),
-      productImageUrl: _clean(json['product_image_url'] ?? product['image_url']),
+      productStatus: cleanText(json['product_status']),
+      productStatusLabel: cleanText(json['product_status_label']),
+      productStatusWarning: cleanText(json['product_status_warning']),
+      productImageUrl: cleanText(json['product_image_url'] ?? product['image_url']),
     );
   }
 
